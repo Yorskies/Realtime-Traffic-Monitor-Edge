@@ -1,0 +1,21 @@
+# Environments
+.env
+.env2
+venv/
+env/
+ENV/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Models
+models/*.pt
+models/*.onnx
+models/*.weights
+
+# Temp/Misc
+New folder/
+*.log
+.DS_Store

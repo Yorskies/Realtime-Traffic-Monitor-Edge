@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+
+{% block title %}Detail Kamera{% endblock %}
+
+{% block head %}
+{# Tidak pakai meta refresh lagi, biar halaman tidak reload #}
+{% endblock %}
+
+{% block content %}
+<a href="{{ url_for('views.index') }}" class="btn btn-link mb-3">&larr; Kembali</a>
+
+{% if error %}
+  <div class="alert alert-warning">{{ error }}</div>
+{% else %}
+  <h1 class="h4 mb-2">{{ camera.name }}</h1>
+  <p class="text-muted mb-3">{{ camera.id }}</p>
+
+  {% if snapshot_url %}
+    <div class="mb-3">
+      <h6 class="mb-2">Realtime Inference (snapshot beranotasi)</h6>
+      <img
+        id="snapshot-img"
+        src="{{ snapshot_url }}"
+        data-base-src="{{ snapshot_url }}"
+        alt="Snapshot {{ camera.name }}"
+        class="img-fluid rounded shadow-sm"
+      >
+      <p class="text-muted small mt-1">
+        Gambar ini diperbarui otomatis mengikuti hasil inferensi model.
+      </p>
+    </div>
+  {% else %}
+    <p class="text-muted">Belum ada snapshot untuk kamera ini.</p>
+  {% endif %}
+
+  {% if state %}
+    <p>
+      <strong>Status:</strong>
+      {% if state.status == "AMAN" %}
+        <span id="status-badge" class="badge bg-success">{{ state.status }}</span>
+      {% elif state.status == "SEDIKIT PADAT" %}
+        <span id="status-badge" class="badge bg-warning text-dark">{{ state.status }}</span>
+      {% elif state.status == "MACET" %}
+        <span id="status-badge" class="badge bg-danger">{{ state.status }}</span>
+      {% else %}
+        <span id="status-badge" class="badge bg-secondary">{{ state.status }}</span>
+      {% endif %}
+    </p>
+
+    <ul class="list-group mb-3">
+      <li class="list-group-item">
+        <strong>Kepadatan:</strong>
+        <span id="density-text">
+          {{ "%.1f"|format(state.density_percentage) }}%
+        </span>
+      </li>
+      <li class="list-group-item">
+        <strong>Total Kendaraan:</strong>
+        <span id="vehicles-text">
+          {{ state.total_vehicles }}
+        </span>
+      </li>
+      <li class="list-group-item">
+        <strong>Per Kelas:</strong>
+        <span id="vehicle-counts">
+          {% if state.vehicle_counts %}
+            {{ state.vehicle_counts }}
+          {% else %}
+            <span class="text-muted">Belum ada detail kelas.</span>
+          {% endif %}
+        </span>
+      </li>
+      <li class="list-group-item">
+        <strong>ROI:</strong>
+        <span id="roi-text">
+          x1={{ state.roi.x1 }}, y1={{ state.roi.y1 }},
+          x2={{ state.roi.x2 }}, y2={{ state.roi.y2 }}
+        </span>
+      </li>
+    </ul>
+  {% else %}
+    <div class="alert alert-info">
+      Belum ada data untuk kamera ini.
+    </div>
+  {% endif %}
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{{ super() }}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  const cameraId = "{{ camera.id if camera else '' }}";
+
+  // --- helper untuk update badge warna status ---
+  function setStatusBadge(el, statusText) {
+    el.textContent = statusText;
+    el.className = 'badge';
+    if (statusText === 'AMAN') {
+      el.classList.add('bg-success');
+    } else if (statusText === 'SEDIKIT PADAT') {
+      el.classList.add('bg-warning', 'text-dark');
+    } else if (statusText === 'MACET') {
+      el.classList.add('bg-danger');
+    } else {
+      el.classList.add('bg-secondary');
+    }
+  }
+
+  // --- refresh snapshot gambar (hasil inference) ---
+  function refreshSnapshot() {
+    const img = document.getElementById('snapshot-img');
+    if (!img) return;
+    const baseSrc = img.dataset.baseSrc;
+    const ts = Date.now();  // cache buster
+    img.src = baseSrc + '?t=' + ts;
+  }
+
+  // --- refresh data numerik dari API /api/cameras/<id> ---
+  async function refreshStats() {
+    if (!cameraId) return;
+    try {
+      const resp = await fetch('/api/cameras/' + cameraId);
+      if (!resp.ok) return;
+      const data = await resp.json();
+
+      const statusEl = document.getElementById('status-badge');
+      const densityEl = document.getElementById('density-text');
+      const vehiclesEl = document.getElementById('vehicles-text');
+      const countsEl = document.getElementById('vehicle-counts');
+
+      if (statusEl && data.status) {
+        setStatusBadge(statusEl, data.status);
+      }
+      if (densityEl && typeof data.density_percentage === 'number') {
+        densityEl.textContent = data.density_percentage.toFixed(1) + ' %';
+      }
+      if (vehiclesEl && typeof data.total_vehicles === 'number') {
+        vehiclesEl.textContent = data.total_vehicles;
+      }
+      if (countsEl && data.vehicle_counts) {
+        countsEl.textContent = JSON.stringify(data.vehicle_counts);
+      }
+    } catch (err) {
+      console.error('Gagal refresh stats detail kamera:', err);
+    }
+  }
+
+  // panggil pertama kali
+  refreshSnapshot();
+  refreshStats();
+
+  // interval refresh (sesuaikan dengan TARGET_FPS di .env, mis: 1–2 detik)
+  setInterval(refreshSnapshot, 1000); // 1x per detik
+  setInterval(refreshStats, 2000);    // 1x per 2 detik
+});
+</script>
+{% endblock %}

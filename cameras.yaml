@@ -1,0 +1,10 @@
+cameras:
+  - id: L3KESAWANPALANGMERAH
+    name: Kesawan - Palang Merah
+    stream_url: "https://atcsdishub.medan.go.id/stream/L3KESAWANPALANGMERAH/stream.m3u8"
+    roi: [300, 0, 450, 650]
+
+  - id: L3PUTRIHIAU
+    name: Putri Hijau
+    stream_url: "https://atcsdishub.medan.go.id/stream/L3PUTRIHIAU/stream.m3u8"
+    roi: [0, 220, 1280, 720]

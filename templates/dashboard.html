@@ -1,0 +1,181 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard Kepadatan Lalu Lintas{% endblock %}
+
+{% block head %}
+{# TIDAK ADA meta refresh lagi #}
+{% endblock %}
+
+{% block content %}
+<h1 class="h3 mb-3">Dashboard Kepadatan Lalu Lintas</h1>
+<p class="text-muted">
+  Data kepadatan akan diperbarui otomatis setiap beberapa detik tanpa me-reload halaman.
+  Live stream video menampilkan kondisi jalan secara langsung.
+</p>
+
+<div class="row">
+  {% for cam in cameras %}
+  <div class="col-md-6 mb-4">
+    <div class="card shadow-sm camera-card" data-camera-id="{{ cam.id }}">
+      <div class="card-body">
+        <h5 class="card-title">{{ cam.name }}</h5>
+        <h6 class="card-subtitle mb-2 text-muted">{{ cam.id }}</h6>
+
+        {# Live HLS video #}
+        <div class="ratio ratio-16x9 mb-3">
+          <video
+            id="video-{{ cam.id }}"
+            class="hls-video"
+            data-hls-url="{{ cam.stream_url }}"
+            muted
+            autoplay
+            playsinline
+            controls
+          ></video>
+        </div>
+
+        {# Status & angka, diberi ID supaya bisa di-update via JS #}
+        <p class="mb-1">
+          <strong>Status:</strong>
+          <span
+            id="status-{{ cam.id }}"
+            class="badge
+              {% if cam.status == 'AMAN' %}
+                bg-success
+              {% elif cam.status == 'SEDIKIT PADAT' %}
+                bg-warning text-dark
+              {% elif cam.status == 'MACET' %}
+                bg-danger
+              {% elif cam.status == 'BELUM ADA DATA' %}
+                bg-secondary
+              {% else %}
+                bg-secondary
+              {% endif %}
+            "
+          >
+            {{ cam.status }}
+          </span>
+        </p>
+
+        <p class="mb-1">
+          <strong>Kepadatan:</strong>
+          <span id="density-{{ cam.id }}">
+            {% if cam.density_percentage is not none %}
+              {{ "%.1f"|format(cam.density_percentage) }}%
+            {% else %}
+              -
+            {% endif %}
+          </span>
+        </p>
+
+        <p class="mb-1">
+          <strong>Jumlah Kendaraan:</strong>
+          <span id="vehicles-{{ cam.id }}">
+            {% if cam.total_vehicles is not none %}
+              {{ cam.total_vehicles }}
+            {% else %}
+              -
+            {% endif %}
+          </span>
+        </p>
+
+        <a href="{{ url_for('views.camera_detail', camera_id=cam.id) }}"
+           class="card-link">
+          Detail
+        </a>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+{{ super() }}
+
+<script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+<script>
+// ---- Inisialisasi HLS untuk tiap <video> ----
+document.addEventListener('DOMContentLoaded', function () {
+  const videoTest = document.createElement('video');
+  const canNativeHls =
+    videoTest.canPlayType('application/vnd.apple.mpegurl') !== '';
+
+  document.querySelectorAll('video.hls-video').forEach(function (videoEl) {
+    const src = videoEl.dataset.hlsUrl;
+    if (!src) return;
+
+    if (canNativeHls) {
+      videoEl.src = src;
+    } else if (window.Hls && Hls.isSupported()) {
+      const hls = new Hls();
+      hls.loadSource(src);
+      hls.attachMedia(videoEl);
+    } else {
+      videoEl.src = src;  // fallback sederhana
+    }
+  });
+
+  // ---- Fungsi untuk update badge status (class warna) ----
+  function setStatusBadge(el, statusText) {
+    el.textContent = statusText;
+
+    // hapus semua class warna lama
+    el.className = 'badge';
+
+    if (statusText === 'AMAN') {
+      el.classList.add('bg-success');
+    } else if (statusText === 'SEDIKIT PADAT') {
+      el.classList.add('bg-warning', 'text-dark');
+    } else if (statusText === 'MACET') {
+      el.classList.add('bg-danger');
+    } else if (statusText === 'BELUM ADA DATA') {
+      el.classList.add('bg-secondary');
+    } else {
+      el.classList.add('bg-secondary');
+    }
+  }
+
+  // ---- Fungsi fetch data dari /api/cameras dan update DOM ----
+  async function refreshCameraData() {
+    try {
+      const resp = await fetch('/api/cameras');
+      if (!resp.ok) return;
+      const data = await resp.json(); // { camera_id: { ... }, ... }
+
+      Object.entries(data).forEach(([camId, camState]) => {
+        const statusEl = document.getElementById('status-' + camId);
+        const densityEl = document.getElementById('density-' + camId);
+        const vehiclesEl = document.getElementById('vehicles-' + camId);
+
+        if (!statusEl || !densityEl || !vehiclesEl) return;
+
+        const status = camState.status || 'UNKNOWN';
+        const density = camState.density_percentage;
+        const vehicles = camState.total_vehicles;
+
+        setStatusBadge(statusEl, status);
+
+        if (typeof density === 'number') {
+          densityEl.textContent = density.toFixed(1) + ' %';
+        } else {
+          densityEl.textContent = '-';
+        }
+
+        if (typeof vehicles === 'number') {
+          vehiclesEl.textContent = vehicles;
+        } else {
+          vehiclesEl.textContent = '-';
+        }
+      });
+    } catch (err) {
+      console.error('Gagal update data kamera:', err);
+    }
+  }
+
+  // panggil pertama kali, lalu interval
+  refreshCameraData();
+  setInterval(refreshCameraData, 2000); // setiap 5 detik
+});
+</script>
+{% endblock %}
